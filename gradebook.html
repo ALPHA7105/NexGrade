@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexGrade • Teacher Grading & Analytics Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --gray: #6b7280;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0; padding: 20px;
+      background: linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%);
+      color: #1e2937;
+    }
+    .container { max-width: 1300px; margin: auto; background: white; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); overflow: hidden; }
+    header { background: var(--primary); color: white; padding: 18px 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.7rem; }
+    h2 { margin: 0 0 6px 0; font-size: 1.3rem; }
+    .main { padding: 30px; }
+    .hint { color: var(--gray); font-size: 0.85rem; margin-top: 4px; }
+    .section-card { padding: 20px; background: #f8fafc; border-radius: 12px; margin-bottom: 24px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .control-card h3 { margin: 0 0 12px 0; font-size: 1.05rem; }
+    .control-card input { margin-bottom: 8px; width: 100%; }
+    input, button, select { padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; font-family: inherit; background: white; }
+    button { background: var(--primary); color: white; border: none; cursor: pointer; font-weight: 600; transition: all 0.2s; }
+    button:hover { background: var(--primary-dark); transform: translateY(-2px); }
+    button:active { transform: translateY(0); }
+    button.secondary { background: #64748b; } button.secondary:hover { background: #475569; }
+    button.danger { background: #ef4444; } button.danger:hover { background: #dc2626; }
+    button.success { background: var(--success); } button.success:hover { background: #059669; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; background: white; min-width: 600px; }
+    th, td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--border); }
+    th { background: #f1f5f9; font-weight: 600; color: #334155; position: sticky; top: 0; }
+    th small { font-weight: 400; color: var(--gray); }
+    input[type="number"] { width: 80px; padding: 8px; border: 1px solid #94a3b8; border-radius: 6px; text-align: center; }
+    input[type="number"]:focus { outline: 2px solid var(--primary); }
+    tr:hover { background: #f8fafc; }
+    .avg-cell { font-weight: 600; color: var(--primary-dark); }
+    .prog-growth { color: var(--success); font-weight: 700; }
+    .prog-decline { color: #ef4444; font-weight: 700; }
+    .prog-steady { color: var(--gray); font-weight: 600; }
+    .del-btn { background: transparent; color: #ef4444; border: 1px solid #fecaca; padding: 4px 10px; font-size: 0.8rem; border-radius: 6px; margin: 2px; }
+    .del-btn:hover { background: #fee2e2; transform: none; }
+    .flag-btn { background: transparent; border: 1px solid #e2e8f0; color: #64748b; padding: 4px 10px; font-size: 0.8rem; border-radius: 6px; margin: 2px; }
+    .flag-btn.on { border-color: #a7f3d0; color: #059669; background: #ecfdf5; }
+    .flag-btn:hover { transform: none; }
+    .empty-row { text-align: center; color: var(--gray); padding: 30px; }
+    .chart-container { margin: 30px 0; padding: 20px; background: #f8fafc; border-radius: 12px; }
+    .chart-buttons { text-align: center; margin: 15px 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .chart-buttons button.active { background: var(--primary-dark); box-shadow: 0 0 0 3px rgba(99,102,241,0.2); }
+    .chart-block { margin-top: 16px; }
+    .chart-block h4 { margin: 8px 0; text-align:center; color:#334155; }
+    .chart-canvas-wrap { position: relative; height: 360px; width: 100%; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 1000; padding: 24px; overflow-y: auto; }
+    .modal-overlay.show { display: block; }
+    .modal { max-width: 1000px; margin: auto; background: white; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); max-height: 92vh; overflow-y: auto; }
+    .modal-head { padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: white; z-index: 2; }
+    .modal-body { padding: 24px; }
+    .modal-foot { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 12px; justify-content: flex-end; position: sticky; bottom: 0; background: white; }
+    .import-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .import-tabs button { background: #e2e8f0; color: #334155; }
+    .import-tabs button.active { background: var(--primary); color: white; }
+    .paste-area { width: 100%; min-height: 140px; font-family: monospace; font-size: 0.9rem; }
+    .file-drop { border: 2px dashed #cbd5e1; border-radius: 10px; padding: 28px; text-align: center; color: var(--gray); cursor: pointer; transition: all 0.2s; display:block; }
+    .file-drop:hover { border-color: var(--primary); background: #f5f3ff; color: var(--primary); }
+    .file-drop input { display: none; }
+    .col-map th, .col-map td { font-size: 0.9rem; text-align: left; }
+    .col-map select { padding: 6px 8px; }
+    .col-map input[type="number"] { width: 90px; padding: 6px; text-align: center; }
+    .role-ignore { color: var(--gray); } .role-name { color: var(--primary-dark); font-weight: 600; }
+    .role-term { color: var(--success); font-weight: 600; } .role-roll { color: var(--warning); font-weight: 600; }
+    .warning-box { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; margin: 12px 0; }
+    .info-box { background: #dbeafe; border: 1px solid #bfdbfe; color: #1e40af; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; margin: 12px 0; line-height:1.6; }
+    label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; cursor: pointer; }
+    .footer { text-align: center; padding: 20px; color: #64748b; font-size: 0.95rem; }
+    .actions-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+    .grade-box { background:#eef2ff; border:1px solid #c7d2fe; border-radius:10px; padding:12px 16px; color:#3730a3; }
+    .grade-box select { font-weight:600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📚 NexGrade</h1>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <div class="grade-box">
+          <label style="margin-right:8px;">Class Grade</label>
+          <select id="gradeSelect" onchange="onGradeChange()" style="width:auto;">
+            <option value="6">Grade 6</option>
+            <option value="7">Grade 7</option>
+            <option value="8">Grade 8</option>
+            <option value="9">Grade 9</option>
+            <option value="10">Grade 10</option>
+            <option value="other">Other</option>
+          </select>
+          <div class="hint" id="gradeHint" style="margin-top:4px;"></div>
+        </div>
+        <button onclick="openImport()" class="success">📥 Import from Excel/CSV</button>
+        <button onclick="clearAll()" class="secondary">Clear All</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <div class="actions-row">
+        <button onclick="openImport()" class="success">📥 Import existing Excel/CSV sheet</button>
+        <span class="hint">or add students &amp; terms manually below</span>
+      </div>
+
+      <div class="section-card">
+        <h2>Manual Entry</h2>
+        <div class="controls">
+          <div class="control-card">
+            <h3>Add Student</h3>
+            <input type="text" id="studentName" placeholder="Student name" onkeydown="if(event.key==='Enter') addStudent()">
+            <button onclick="addStudent()">+ Add Student</button>
+            <div class="hint">Tip: press Enter to add quickly</div>
+          </div>
+          <div class="control-card">
+            <h3>Add Term / Assessment</h3>
+            <input type="text" id="termName" placeholder="e.g. PT-1, Term-1" onkeydown="if(event.key==='Enter') addTerm()">
+            <input type="number" id="maxMarks" placeholder="Max Marks" value="5">
+            <label class="check" style="margin-bottom:8px;">
+              <input type="checkbox" id="termCheckpoint"> Show a Progress column right after this assessment
+            </label>
+            <button onclick="addTerm()">+ Add Term</button>
+            <div class="hint" id="termHint"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="dataTable"><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table>
+      </div>
+
+      <div class="chart-container">
+        <h2>Student Performance</h2>
+        <p class="hint" style="margin-top:5px;">Bar chart: students on X-axis, each color = one assessment • Line chart: assessments on X-axis, each color = one student</p>
+        <div class="chart-buttons">
+          <button id="btn-bar" onclick="setChartType('bar')" class="active">Bar Chart</button>
+          <button id="btn-line" onclick="setChartType('line')">Line Chart</button>
+          <button id="btn-both" onclick="setChartType('both')">Show Both</button>
+        </div>
+        <div class="chart-block" id="block-bar"><h4>Bar Chart</h4><div class="chart-canvas-wrap"><canvas id="chartBar"></canvas></div></div>
+        <div class="chart-block" id="block-line" style="display:none;"><h4>Line Chart</h4><div class="chart-canvas-wrap"><canvas id="chartLine"></canvas></div></div>
+      </div>
+
+      <div style="text-align: center; margin-top: 30px;">
+        <button onclick="downloadExcel(this)" style="font-size: 1.2em; padding: 14px 32px;">📥 Download Excel (with graphs)</button>
+        <div class="hint" id="downloadHint" style="margin-top:8px;"></div>
+      </div>
+    </div>
+    <div class="footer">© Sarvesh Kore • Data stays only in your browser • Import works on any sheet layout — you confirm the mapping</div>
+  </div>
+
+  <!-- Import modal -->
+  <div class="modal-overlay" id="importModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 style="margin:0;">Import your existing sheet</h2>
+        <button onclick="closeImport()" class="secondary" style="padding:6px 12px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-tabs">
+          <button id="tab-file" class="active" onclick="switchImportTab('file')">Upload File</button>
+          <button id="tab-paste" onclick="switchImportTab('paste')">Paste from Excel</button>
+        </div>
+        <div id="pane-file">
+          <label class="file-drop" for="fileInput">
+            <strong>Click here</strong> to choose an .xlsx, .xls or .csv file from your computer<br>or drag &amp; drop it here
+            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" onchange="handleFile(event)">
+          </label>
+          <div id="fileMeta" style="margin-top:10px;"></div>
+        </div>
+        <div id="pane-paste" style="display:none;">
+          <p class="hint">Select the cells in Excel/Google Sheets (include the row with the column titles), copy them, then paste here:</p>
+          <textarea class="paste-area" id="pasteArea" placeholder="Name\tPT-1 /50\tTerm-1 /100&#10;Alice Sharma\t42\t88&#10;Bob Patel\t35\t76"></textarea>
+          <div style="margin-top:10px;"><button onclick="handlePaste()" class="secondary">Parse pasted data</button></div>
+        </div>
+        <div id="parseUI" style="display:none; margin-top:20px;">
+          <div id="sheetRow" style="margin-bottom:14px; display:none;"><label>Sheet: </label><select id="sheetSelect" onchange="loadSheetForMapping()"></select></div>
+          <div style="margin-bottom:14px;"><label>Which row has the column titles? </label><input type="number" id="headerRowInput" min="1" max="50" value="1" style="width:80px;" onchange="reDetect()"><span class="hint">We guessed this — change the number if it's wrong.</span></div>
+          <div style="margin-bottom:14px;"><label class="check"><input type="checkbox" id="transposeChk" onchange="renderColMap()"> My students are listed across the top (in columns), not down the side</label></div>
+          <div id="warnings"></div>
+          <h3 style="margin:18px 0 8px;">Confirm what each column is</h3>
+          <div class="info-box">
+            <strong>How this works:</strong><br>
+            1️⃣ We already guessed what each column below is.<br>
+            2️⃣ Check the dropdown for each one — pick <strong>Student Name</strong>, <strong>Roll No</strong>, <strong>Term</strong> (an exam you want graphed), or <strong>Ignore</strong> (anything else, like "Total" or "Rank").<br>
+            3️⃣ Fix the <strong>Max marks</strong> number for any Term column if it's wrong, then hit <strong>Build Gradebook</strong> below.
+          </div>
+          <div class="table-wrap"><table class="col-map"><thead><tr><th>Column header</th><th>Sample value</th><th>What is this?</th><th>Max marks</th></tr></thead><tbody id="colMapBody"></tbody></table></div>
+          <div style="margin-top:10px;"><button onclick="applyGradeMaxToImport()" class="secondary" style="font-size:0.9rem;">Use grade default (out of <span id="impGradeMax">5</span>) for blank max marks</button></div>
+          <h3 style="margin:18px 0 8px;">Preview (first rows)</h3>
+          <div class="table-wrap"><table id="previewTable"><tbody id="previewBody"></tbody></table></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button onclick="closeImport()" class="secondary">Cancel</button>
+        <button onclick="buildFromImport()" class="success">Build Gradebook</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ================= DATA MODEL ================= */
+    let students = [];        // [{ id, name, rollNo }]
+    let terms = [];           // [{ id, name, maxMarks, guessed, isCheckpoint }]
+    let marks = {};           // marks[studentId][termId] = number | null
+    let barChart = null, lineChart = null;
+    let currentType = 'bar';
+    let grade = '6';          // selected class grade
+    let lastImport = null;    // { grid, headerRowIdx, termColMap:[{termId,colIdx}], studentRowMap:{sid:rowIdx}, nameColIdx, rollColIdx, name:fileName }
+
+    function uid(p='id'){ return p+'_'+Math.random().toString(36).slice(2,9); }
+    function getMark(sid,tid){ return (marks[sid] && marks[sid][tid] != null) ? marks[sid][tid] : null; }
+    function isValidMark(v){ return v != null && v !== '' && !isNaN(v); }
+    function parseMarkCell(v){
+      if (v == null) return null;
+      const s = String(v).trim();
+      if (s === '') return null;
+      if (/^(ab|abs|absent|na|n\/a|n\.a|-|—|--|\*)$/i.test(s)) return null;
+      const n = parseFloat(s.replace(/[^\d.\-]/g,''));
+      return isNaN(n) ? null : n;
+    }
+    function pct(mark,max){ if (!max || max<=0 || !isValidMark(mark)) return 0; return Math.min(100,(mark/max*100)); }
+    function studentAverage(sid){
+      const entered = terms.filter(t => isValidMark(getMark(sid,t.id)));
+      if (entered.length === 0) return null;
+      const tm = entered.reduce((s,t)=>s+getMark(sid,t.id),0);
+      const tx = entered.reduce((s,t)=>s+t.maxMarks,0);
+      return tx>0 ? (tm/tx*100) : null;
+    }
+
+    /* ---- Checkpoint-based progress: compares a checkpoint term to the
+       previous checkpoint (or to the very first term if there isn't one) ---- */
+    function progressAtCheckpoint(sid, termId){
+      const idx = terms.findIndex(t=>t.id===termId);
+      if (idx < 0) return {label:'—', cls:'prog-steady'};
+      const priorCheckpoints = terms.slice(0, idx).filter(t=>t.isCheckpoint);
+      const refTerm = priorCheckpoints.length > 0 ? priorCheckpoints[priorCheckpoints.length-1] : terms[0];
+      if (!refTerm || refTerm.id === termId) return {label:'—', cls:'prog-steady'};
+      const curTerm = terms[idx];
+      const curMark = getMark(sid, termId), refMark = getMark(sid, refTerm.id);
+      if (!isValidMark(curMark) || !isValidMark(refMark)) return {label:'—', cls:'prog-steady'};
+      const diff = pct(curMark, curTerm.maxMarks) - pct(refMark, refTerm.maxMarks);
+      if (diff > 1) return {label:'Growth', cls:'prog-growth'};
+      if (diff < -1) return {label:'Decline', cls:'prog-decline'};
+      return {label:'Steady', cls:'prog-steady'};
+    }
+
+    /* ================= GRADE ================= */
+    function gradeMax(){
+      const g = parseInt(grade,10);
+      if (g>=6 && g<=8) return 5;
+      if (g>=9 && g<=10) return 7;
+      return 100;
+    }
+    function onGradeChange(){
+      grade = document.getElementById('gradeSelect').value;
+      const max = gradeMax();
+      document.getElementById('gradeHint').textContent =
+        (grade==='other') ? 'Default max marks: 100' : `Grades ${grade} → assessments out of ${max}`;
+      document.getElementById('maxMarks').value = max;
+      document.getElementById('termHint').textContent = `Default for this grade: out of ${max}`;
+      document.getElementById('impGradeMax').textContent = max;
+    }
+
+    /* ================= MANUAL ADD/REMOVE ================= */
+    function addStudent(){
+      const name = document.getElementById('studentName').value.trim();
+      if (!name) return alert("Please enter a student name");
+      const s = { id:uid('s'), name, rollNo:'' };
+      students.push(s); marks[s.id] = {};
+      renderTable(); updateChart();
+      document.getElementById('studentName').value='';
+      document.getElementById('studentName').focus();
+    }
+    function removeStudent(sid){ students = students.filter(s=>s.id!==sid); delete marks[sid]; renderTable(); updateChart(); }
+    function addTerm(){
+      const name = document.getElementById('termName').value.trim();
+      const max = parseFloat(document.getElementById('maxMarks').value);
+      const isCheckpoint = document.getElementById('termCheckpoint').checked;
+      if (!name) return alert("Please enter a term name");
+      if (isNaN(max)||max<=0) return alert("Please enter valid max marks");
+      terms.push({ id:uid('t'), name, maxMarks:max, guessed:false, isCheckpoint });
+      renderTable(); updateChart();
+      document.getElementById('termName').value='';
+      document.getElementById('termCheckpoint').checked=false;
+      document.getElementById('termName').focus();
+    }
+    function removeTerm(tid){
+      terms = terms.filter(t=>t.id!==tid);
+      Object.keys(marks).forEach(sid=>{ if(marks[sid]) delete marks[sid][tid]; });
+      renderTable(); updateChart();
+    }
+    function toggleCheckpoint(tid){
+      const t = terms.find(x=>x.id===tid);
+      if (t){ t.isCheckpoint = !t.isCheckpoint; renderTable(); updateChart(); }
+    }
+    function onMarkInput(sid,tid,value){
+      if (!marks[sid]) marks[sid] = {};
+      marks[sid][tid] = parseMarkCell(value);
+      const cell = document.getElementById('avg-'+sid);
+      if (cell){ const a=studentAverage(sid); cell.textContent = a==null?'—':a.toFixed(1)+'%'; }
+      terms.filter(t=>t.isCheckpoint).forEach(t=>{
+        const el = document.getElementById(`prog-${sid}-${t.id}`);
+        if (el){ const p = progressAtCheckpoint(sid, t.id); el.textContent = p.label; el.className = p.cls; }
+      });
+      updateChart();
+    }
+
+    /* ================= RENDER TABLE ================= */
+    function renderTable(){
+      const head=document.getElementById('tableHead'), body=document.getElementById('tableBody');
+      head.innerHTML=''; body.innerHTML='';
+      const showRoll = students.some(s=>s.rollNo);
+      const checkpointCount = terms.filter(t=>t.isCheckpoint).length;
+      const totalCols = 1 + (showRoll?1:0) + terms.length + checkpointCount + 2;
+
+      let h='<tr><th style="text-align:left">Student Name</th>';
+      if (showRoll) h+='<th>Roll No</th>';
+      terms.forEach(t=>{
+        h+=`<th>${t.name}<br><small>/${t.maxMarks}</small>${t.guessed?'<br><small style="color:#f59e0b;">(guessed)</small>':''}<br>
+           <button class="del-btn" onclick="removeTerm('${t.id}')" title="Delete this column">✕ remove</button>
+           <button class="flag-btn ${t.isCheckpoint?'on':''}" onclick="toggleCheckpoint('${t.id}')" title="Show a Progress column right after this assessment">${t.isCheckpoint?'🚩 Progress ON':'🏳 Progress OFF'}</button>
+        </th>`;
+        if (t.isCheckpoint) h+=`<th>Progress<br><small>vs previous</small></th>`;
+      });
+      h+='<th>Average %</th><th></th></tr>';
+      head.innerHTML=h;
+
+      if (students.length===0){ body.innerHTML=`<tr><td colspan="${totalCols}" class="empty-row">No students yet — import an Excel/CSV sheet or add one manually.</td></tr>`; return; }
+
+      students.forEach(s=>{
+        let row=`<tr><td style="font-weight:500;text-align:left;">${s.name}</td>`;
+        if (showRoll) row+=`<td>${s.rollNo||''}</td>`;
+        terms.forEach(t=>{
+          const v=getMark(s.id,t.id);
+          row+=`<td><input type="number" min="0" max="${t.maxMarks}" step="0.1" value="${v==null?'':v}" placeholder="0" oninput="onMarkInput('${s.id}','${t.id}',this.value)"></td>`;
+          if (t.isCheckpoint){
+            const p = progressAtCheckpoint(s.id, t.id);
+            row+=`<td id="prog-${s.id}-${t.id}" class="${p.cls}">${p.label}</td>`;
+          }
+        });
+        const avg=studentAverage(s.id);
+        row+=`<td class="avg-cell" id="avg-${s.id}">${avg==null?'—':avg.toFixed(1)+'%'}</td>`;
+        row+=`<td><button class="del-btn" onclick="removeStudent('${s.id}')">✕</button></td></tr>`;
+        body.innerHTML+=row;
+      });
+    }
+
+    /* ================= CHART ================= */
+    function setChartType(type){
+      currentType=type;
+      ['bar','line','both'].forEach(t=>{ const b=document.getElementById('btn-'+t); if(b) b.classList.toggle('active', t===type); });
+      document.getElementById('block-bar').style.display = (type==='bar'||type==='both')?'':'none';
+      document.getElementById('block-line').style.display = (type==='line'||type==='both')?'':'none';
+      updateChart();
+    }
+
+    // Bar chart: students on X-axis, one colored dataset per term
+    function buildBarConfig(){
+      return {
+        type: 'bar',
+        data:{
+          labels: students.map(s=>s.name),
+          datasets: terms.map((t,idx)=>({
+            label: t.name,
+            data: students.map(s=>{ const m=getMark(s.id,t.id); return isValidMark(m)?pct(m,t.maxMarks):null; }),
+            borderWidth: 2,
+            borderColor: `hsl(${idx*70},85%,55%)`,
+            backgroundColor: `hsla(${idx*70},85%,55%,0.7)`
+          }))
+        },
+        options:{
+          responsive:true, maintainAspectRatio:false,
+          plugins:{
+            legend:{ position:'top', labels:{ padding:20, font:{size:13} } },
+            title:{ display:true, text:'Student Performance by Assessment (%)', font:{size:16} },
+            tooltip:{ callbacks:{ label:(c)=>{
+              const s=students[c.dataIndex], t=terms[c.datasetIndex], m=getMark(s.id,t.id);
+              return m==null?`${t.name}: —`:`${t.name}: ${m}/${t.maxMarks} (${pct(m,t.maxMarks).toFixed(1)}%)`;
+            }}}
+          },
+          scales:{ y:{ beginAtZero:true, max:100, title:{display:true,text:'Percentage (%)'}}, x:{grid:{display:false}} }
+        }
+      };
+    }
+
+    // Line chart: assessments on X-axis, one colored dataset per student
+    function buildLineConfig(){
+      return {
+        type: 'line',
+        data:{
+          labels: terms.map(t=>t.name),
+          datasets: students.map((s,idx)=>({
+            label: s.name,
+            data: terms.map(t=>{ const m=getMark(s.id,t.id); return isValidMark(m)?pct(m,t.maxMarks):null; }),
+            borderWidth: 3,
+            borderColor: `hsl(${idx*47},80%,50%)`,
+            backgroundColor: `hsla(${idx*47},80%,50%,0.12)`,
+            tension: 0.3, spanGaps: true
+          }))
+        },
+        options:{
+          responsive:true, maintainAspectRatio:false,
+          plugins:{
+            legend:{ position:'top', labels:{ padding:20, font:{size:13} } },
+            title:{ display:true, text:'Student Performance Across Assessments (%)', font:{size:16} },
+            tooltip:{ callbacks:{ label:(c)=>{
+              const t=terms[c.dataIndex], s=students[c.datasetIndex], m=getMark(s.id,t.id);
+              return m==null?`${s.name}: —`:`${s.name}: ${m}/${t.maxMarks} (${pct(m,t.maxMarks).toFixed(1)}%)`;
+            }}}
+          },
+          scales:{ y:{ beginAtZero:true, max:100, title:{display:true,text:'Percentage (%)'}}, x:{grid:{display:false}} }
+        }
+      };
+    }
+    function buildChartConfig(kind){ return kind==='line' ? buildLineConfig() : buildBarConfig(); }
+
+    function ensureChart(canvasId, type, existing){
+      if (existing) { existing.destroy(); }
+      if (terms.length===0 || students.length===0) return null;
+      return new Chart(document.getElementById(canvasId).getContext('2d'), buildChartConfig(type));
+    }
+    function updateChart(){
+      const showBar = currentType==='bar'||currentType==='both';
+      const showLine = currentType==='line'||currentType==='both';
+      barChart = showBar ? ensureChart('chartBar','bar',barChart) : (barChart&&barChart.destroy(), null);
+      lineChart = showLine ? ensureChart('chartLine','line',lineChart) : (lineChart&&lineChart.destroy(), null);
+    }
+
+    /* ================= EXPORT IMAGES (offscreen) ================= */
+    async function renderChartImageURL(type){
+      if (terms.length===0 || students.length===0) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = 920; canvas.height = 460;
+      const cfg = buildChartConfig(type);
+      cfg.options.responsive=false; cfg.options.maintainAspectRatio=false; cfg.options.animation=false;
+      const chart = new Chart(canvas.getContext('2d'), cfg);
+      await new Promise(r => requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const url = chart.toBase64Image('image/png',1);
+      chart.destroy();
+      return url;
+    }
+
+    /* ================= EXCEL DOWNLOAD ================= */
+    async function downloadExcel(btn){
+      if (students.length===0) return alert("No students to export");
+      if (typeof ExcelJS === 'undefined') return alert("Excel library not loaded. Check your internet connection and retry.");
+      if (btn) { btn.disabled=true; btn.textContent='Building…'; }
+      try {
+        const wb = new ExcelJS.Workbook();
+        const ws = wb.addWorksheet('Gradebook', { views:[{state:'frozen', ySplit:1}] });
+        const styleHeader = (row) => { row.eachCell(c=>{ c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF6366F1'}}; c.alignment={vertical:'middle',horizontal:'center'}; }); };
+
+        if (lastImport) {
+          // ---- IMPORT MODE: reproduce original sheet layout, update mapped term cells ----
+          const g = lastImport.grid.map(r => r.slice());
+          const hIdx = lastImport.headerRowIdx;
+          const isTranspose = !!lastImport.studentRowMap.__transpose;
+
+          students.forEach(s=>{
+            const rIdx = lastImport.studentRowMap[s.id];
+            if (rIdx == null) return;
+            lastImport.termColMap.forEach(({termId,colIdx})=>{
+              const m = getMark(s.id,termId);
+              if (!g[rIdx]) g[rIdx] = [];
+              g[rIdx][colIdx] = (m==null?'':m);
+            });
+          });
+
+          // Students added manually AFTER importing don't have an original row — append them.
+          if (!isTranspose) {
+            const numCols = Math.max(1, ...g.map(r=>(r?r.length:0)), (lastImport.nameColIdx??0)+1);
+            students.forEach(s=>{
+              if (lastImport.studentRowMap[s.id] != null) return;
+              const newRow = new Array(numCols).fill('');
+              if (lastImport.nameColIdx!=null && lastImport.nameColIdx>=0) newRow[lastImport.nameColIdx] = s.name;
+              if (lastImport.rollColIdx!=null && lastImport.rollColIdx>=0) newRow[lastImport.rollColIdx] = s.rollNo||'';
+              lastImport.termColMap.forEach(({termId,colIdx})=>{ const m=getMark(s.id,termId); newRow[colIdx] = (m==null?'':m); });
+              g.push(newRow);
+            });
+          }
+
+          g.forEach((row,ri)=>{ row.forEach((val,ci)=>{ if (val!==undefined && val!==''){ const cell=ws.getCell(ri+1,ci+1); cell.value = (val!=='' && !isNaN(val))?Number(val):val; } }); });
+          styleHeader(ws.getRow(hIdx+1));
+          ws.columns.forEach((c,i)=>{ let max=10; g.forEach(r=>{ const v=r?r[i]:''; if(v) max=Math.max(max,String(v).length+2); }); c.width=max; });
+          await addChartImages(wb, ws, g.length+2);
+        } else {
+          // ---- MANUAL MODE: custom layout with Progress columns after each checkpoint term ----
+          const showRoll = students.some(s=>s.rollNo);
+          const headers = ['Student'];
+          if (showRoll) headers.push('Roll No');
+          terms.forEach(t=>{
+            headers.push(t.name + ` (/${t.maxMarks})`);
+            headers.push(t.name + ' %');
+            if (t.isCheckpoint) headers.push('Progress (' + t.name + ')');
+          });
+          headers.push('Average %');
+          const hr = ws.addRow(headers); styleHeader(hr);
+          students.forEach(s=>{
+            const row=[s.name];
+            if (showRoll) row.push(s.rollNo||'');
+            terms.forEach(t=>{
+              const m=getMark(s.id,t.id);
+              row.push(m==null?'':m);
+              row.push(m==null?'':pct(m,t.maxMarks).toFixed(2));
+              if (t.isCheckpoint){ const p=progressAtCheckpoint(s.id,t.id); row.push(p.label); }
+            });
+            const a=studentAverage(s.id); row.push(a==null?'':a.toFixed(2));
+            const r=ws.addRow(row);
+            for (let ci=0; ci<headers.length; ci++){
+              if (headers[ci].startsWith('Progress')){
+                const cell = r.getCell(ci+1); const val = cell.value;
+                if (val==='Growth'){ cell.font={color:{argb:'FF059669'},bold:true}; }
+                else if (val==='Decline'){ cell.font={color:{argb:'FFDC2626'},bold:true}; }
+                else { cell.font={color:{argb:'FF6B7280'},bold:true}; }
+              }
+            }
+          });
+          ws.columns.forEach((c,i)=>{ c.width = Math.max(12, String(headers[i]||'').length+2); });
+          await addChartImages(wb, ws, students.length+3);
+        }
+
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href=url;
+        a.download = (lastImport && lastImport.name ? lastImport.name.replace(/\.(xlsx|xls|csv)$/i,'') : 'Class_Gradebook') + '_with_graphs.xlsx';
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      } catch(err){
+        alert('Download failed: '+err.message);
+      } finally {
+        if (btn){ btn.disabled=false; btn.textContent='📥 Download Excel (with graphs)'; }
+      }
+    }
+    async function addChartImages(wb, ws, startRow){
+      const barURL = await renderChartImageURL('bar');
+      const lineURL = await renderChartImageURL('line');
+      const strip = u => u ? u.replace(/^data:image\/\w+;base64,/, '') : null;
+      let r = startRow;
+      if (barURL){
+        ws.getCell(r,1).value='Bar Chart'; ws.getCell(r,1).font={bold:true,size:14};
+        const id = wb.addImage({ base64: strip(barURL), extension:'png' });
+        ws.addImage(id, { tl:{col:0,row:r+0.5}, ext:{width:760,height:380} });
+        r += 21;
+      }
+      if (lineURL){
+        ws.getCell(r,1).value='Line Chart'; ws.getCell(r,1).font={bold:true,size:14};
+        const id = wb.addImage({ base64: strip(lineURL), extension:'png' });
+        ws.addImage(id, { tl:{col:0,row:r+0.5}, ext:{width:760,height:380} });
+      }
+    }
+
+    function clearAll(){
+      if (confirm("Clear all students, terms, and marks?")){
+        students=[]; terms=[]; marks={}; lastImport=null;
+        renderTable(); updateChart();
+        document.getElementById('downloadHint').textContent='';
+      }
+    }
+
+    /* ================= IMPORT ================= */
+    const NAME_HEADERS   = /^(name|student|student\s*name|pupil|नाम|नाम\s*$)/i;
+    const ROLL_HEADERS    = /^(roll|roll\s*no|roll\s*number|admission|id|reg|serial|sr\.?\s*no)/i;
+    const IGNORE_HEADERS  = /^(total|grand\s*total|average|avg|percentage|percent|%\s*$|rank|grade|gpa|attendance|result|remark|status|pass|fail|division|class\b)/i;
+
+    let importState = { workbook:null, rawGrid:null, headerRowIdx:0, columns:[], fileName:'' };
+
+    function openImport(){ document.getElementById('importModal').classList.add('show'); }
+    function closeImport(){ document.getElementById('importModal').classList.remove('show'); }
+    function switchImportTab(tab){
+      const f = tab==='file';
+      document.getElementById('pane-file').style.display = f?'':'none';
+      document.getElementById('pane-paste').style.display = f?'none':'';
+      document.getElementById('tab-file').classList.toggle('active',f);
+      document.getElementById('tab-paste').classList.toggle('active',!f);
+    }
+    function handleFile(event){
+      const file = event.target.files[0]; if (!file) return;
+      importState.fileName = file.name;
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        try {
+          importState.workbook = XLSX.read(new Uint8Array(e.target.result), { type:'array' });
+          const names = importState.workbook.SheetNames;
+          document.getElementById('fileMeta').innerHTML = `Loaded <strong>${file.name}</strong> — ${names.length} sheet(s).`;
+          const sel = document.getElementById('sheetSelect');
+          sel.innerHTML = names.map(n=>`<option value="${n}">${n}</option>`).join('');
+          document.getElementById('sheetRow').style.display = names.length>1?'':'none';
+          loadSheetForMapping();
+        } catch(err){ alert("Could not read that file.\n\n"+err.message); }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+    function loadSheetForMapping(){
+      if (!importState.workbook) return;
+      const sn = document.getElementById('sheetSelect').value || importState.workbook.SheetNames[0];
+      const wks = importState.workbook.Sheets[sn];
+      importState.rawGrid = XLSX.utils.sheet_to_json(wks, { header:1, blankrows:false, defval:'' });
+      detectAndRender();
+    }
+    function handlePaste(){
+      const text = document.getElementById('pasteArea').value;
+      if (!text.trim()) return alert("Paste some data first");
+      importState.fileName = '(pasted)';
+      importState.workbook = null;
+      importState.rawGrid = parseDelimited(text);
+      document.getElementById('sheetRow').style.display='none';
+      detectAndRender();
+    }
+    function parseDelimited(text){
+      const lines = text.split(/\r?\n/).filter(l=>l.trim()!=='');
+      const cands=['\t',',',';'];
+      let best='\t', bestCols=1;
+      for (const d of cands){
+        const avg = lines.slice(0,6).reduce((s,l)=>s+l.split(d).length,0)/Math.min(lines.length,6);
+        if (avg>bestCols){ bestCols=avg; best=d; }
+      }
+      return lines.map(l=>l.split(best).map(c=>c.trim()));
+    }
+    function reDetect(){
+      const v = parseInt(document.getElementById('headerRowInput').value,10);
+      if (!isNaN(v)&&v>=1) importState.headerRowIdx = v-1;
+      detectColumns(); renderColMap();
+    }
+    function detectAndRender(){
+      document.getElementById('parseUI').style.display='';
+      importState.headerRowIdx = detectHeaderRow(importState.rawGrid);
+      document.getElementById('headerRowInput').value = importState.headerRowIdx+1;
+      detectColumns(); renderColMap(); renderPreview();
+    }
+    function detectHeaderRow(grid){
+      if (!grid||grid.length===0) return 0;
+      const maxScan = Math.min(grid.length,13);
+      let best=0, bestScore=-1;
+      for (let r=0;r<maxScan;r++){
+        const row=grid[r]||[]; let score=0;
+        for (const cell of row){
+          const c=String(cell).trim().toLowerCase();
+          if (!c) continue;
+          if (NAME_HEADERS.test(c)||ROLL_HEADERS.test(c)) score+=3;
+          if (/\b(exam|test|term|pt|unit|quiz|assessment|mid|sem|half|final|quarterly|halfyearly|monthly)\b/.test(c)) score+=2;
+          if (/[/(\|]\s*\d+/.test(c)||/out of \d+/i.test(c)) score+=2;
+          if (c!==''&&!isNaN(c)) score-=1;
+        }
+        if (score>bestScore){ bestScore=score; best=r; }
+      }
+      return best;
+    }
+    function detectColumns(){
+      const grid=importState.rawGrid; if (!grid||grid.length===0){ importState.columns=[]; return; }
+      const hIdx=importState.headerRowIdx; const header=grid[hIdx]||[];
+      const dataRows=grid.slice(hIdx+1);
+      const numCols=Math.max(...grid.map(r=>r.length));
+      const cols=[]; const gMax = gradeMax();
+      for (let c=0;c<numCols;c++){
+        const headerText=String(header[c]??'').trim();
+        const samples=dataRows.slice(0,3).map(r=>r[c]??'').map(v=>String(v).trim());
+        const values=dataRows.map(r=>r[c]).filter(v=>v!==''&&v!=null);
+        const numericCount=values.filter(v=>!isNaN(parseFloat(v))).length;
+        const numericRatio=values.length?numericCount/values.length:0;
+        let role='ignore', maxMarks=null, guessed=false;
+        if (NAME_HEADERS.test(headerText)||(headerText===''&&samples.some(s=>isNaN(s))&&numericRatio<0.3)){ role='name'; }
+        else if (ROLL_HEADERS.test(headerText)){ role='roll'; }
+        else if (numericRatio>=0.5 && !IGNORE_HEADERS.test(headerText)){
+          role='term';
+          const parsed=parseMaxFromHeader(headerText);
+          if (parsed!=null){ maxMarks=parsed; }
+          else { maxMarks=gMax; guessed=true; }
+        }
+        cols.push({ header: headerText||`(Col ${c+1})`, samples, numericRatio, role, maxMarks, guessed });
+      }
+      const nameCols=cols.filter(c=>c.role==='name');
+      if (nameCols.length===0){ const ft=cols.find(c=>c.role==='ignore'&&c.numericRatio<0.4&&c.samples.some(s=>s&&isNaN(s))); if(ft) ft.role='name'; }
+      else if (nameCols.length>1){ nameCols.slice(1).forEach(c=>c.role='ignore'); }
+      importState.columns=cols;
+    }
+    function parseMaxFromHeader(h){
+      if (!h) return null; let m;
+      if ((m=h.match(/\/\s*(\d+(?:\.\d+)?)/))) return parseFloat(m[1]);
+      if ((m=h.match(/[\(（]\s*(\d+(?:\.\d+)?)\s*[\)）]/))) return parseFloat(m[1]);
+      if ((m=h.match(/out\s*of\s*(\d+(?:\.\d+)?)/i))) return parseFloat(m[1]);
+      if ((m=h.match(/(?:max(?:imum)?|full)\s*(?:marks)?\s*[:\-]?\s*(\d+(?:\.\d+)?)/i))) return parseFloat(m[1]);
+      return null;
+    }
+    function renderColMap(){
+      const body=document.getElementById('colMapBody');
+      body.innerHTML = importState.columns.map((col,idx)=>{
+        const cls = `role-${col.role==='name'?'name':col.role==='roll'?'roll':col.role==='term'?'term':'ignore'}`;
+        return `<tr><td class="${cls}">${col.header}</td><td style="color:#64748b;">${col.samples.join(' · ')||'—'}</td>
+          <td><select onchange="setColRole(${idx},this.value)">
+            <option value="ignore" ${col.role==='ignore'?'selected':''}>Ignore</option>
+            <option value="name" ${col.role==='name'?'selected':''}>Student Name</option>
+            <option value="roll" ${col.role==='roll'?'selected':''}>Roll No</option>
+            <option value="term" ${col.role==='term'?'selected':''}>Term (assessment)</option>
+          </select></td>
+          <td><input type="number" min="1" value="${col.maxMarks??''}" ${col.role!=='term'?'disabled':''} onchange="setColMax(${idx},this.value)"></td></tr>`;
+      }).join('');
+      const w=[]; const nameCol=importState.columns.find(c=>c.role==='name');
+      if (!nameCol) w.push("No Student Name column selected — pick one.");
+      const termCols=importState.columns.filter(c=>c.role==='term');
+      if (termCols.length===0) w.push("No Term columns selected — pick at least one assessment to graph.");
+      termCols.filter(c=>c.guessed).forEach(c=> w.push(`Max marks for "${c.header}" defaulted to ${c.maxMarks} (grade-based). Check it.`));
+      const box=document.getElementById('warnings');
+      box.innerHTML = w.length?'<div class="warning-box">'+w.map(s=>'• '+s).join('<br>')+'</div>':'';
+      renderPreview();
+    }
+    function setColRole(idx,role){ importState.columns[idx].role=role; renderColMap(); }
+    function setColMax(idx,value){ const n=parseFloat(value); importState.columns[idx].maxMarks=isNaN(n)?null:n; importState.columns[idx].guessed=false; }
+    function applyGradeMaxToImport(){ const m=gradeMax(); importState.columns.forEach(c=>{ if(c.role==='term'&&(c.maxMarks==null||c.maxMarks<=0)){ c.maxMarks=m; c.guessed=false; } }); renderColMap(); }
+    function renderPreview(){
+      const grid=importState.rawGrid||[]; const hIdx=importState.headerRowIdx;
+      const rows=grid.slice(hIdx,hIdx+6);
+      document.getElementById('previewBody').innerHTML = rows.map(r=>'<tr>'+(r||[]).map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+    }
+    function buildFromImport(){
+      const cols=importState.columns;
+      const nameCol=cols.findIndex(c=>c.role==='name');
+      const rollCol=cols.findIndex(c=>c.role==='roll');
+      const termCols=cols.map((c,i)=>({c,i})).filter(x=>x.c.role==='term');
+      if (nameCol<0) return alert("Please set one column as Student Name.");
+      if (termCols.length===0) return alert("Please select at least one Term column to graph.");
+      for (const {c} of termCols){ if (c.maxMarks==null||c.maxMarks<=0) return alert(`Please enter max marks for "${c.header}".`); }
+      const grid=importState.rawGrid; const hIdx=importState.headerRowIdx;
+      const dataRows=grid.slice(hIdx+1);
+      const transpose=document.getElementById('transposeChk').checked;
+      const newStudents=[]; const newMarks={};
+      // Mark the second-to-last and last term columns as checkpoints by default, so
+      // imported data gets Progress columns too, matching manual entry behaviour.
+      const newTerms=termCols.map(({c},ti)=>({id:uid('t'),name:c.header,maxMarks:c.maxMarks,guessed:c.guessed,isCheckpoint:false}));
+      const studentRowMap={};
+      if (!transpose){
+        dataRows.forEach(r=>{
+          if (!r) return;
+          const nm=String(r[nameCol]??'').trim(); if(!nm) return;
+          const sid=uid('s');
+          newStudents.push({id:sid,name:nm,rollNo: rollCol>=0?String(r[rollCol]??'').trim():''});
+          studentRowMap[sid]=grid.indexOf(r);
+          newMarks[sid]={};
+          termCols.forEach(({c,i},ti)=>{ newMarks[sid][newTerms[ti].id]=parseMarkCell(r[i]); });
+        });
+      } else {
+        termCols.forEach(({c})=>{ const sid=uid('s'); newStudents.push({id:sid,name:c.header,rollNo:''}); newMarks[sid]={}; studentRowMap[sid]=null; });
+        dataRows.forEach(r=>{
+          const an=String(r[nameCol]??'').trim(); if(!an) return;
+          const tid=uid('t'); const t={id:tid,name:an,maxMarks:gradeMax(),guessed:true,isCheckpoint:false};
+          termCols.forEach(({i},sIdx)=>{ const sid=newStudents[sIdx].id; newMarks[sid][tid]=parseMarkCell(r[i]); });
+        });
+        studentRowMap.__transpose=true;
+      }
+      // Default: turn checkpoint on for the last two term columns (mirrors PT/Term pairing)
+      if (!transpose && newTerms.length>0){
+        newTerms[newTerms.length-1].isCheckpoint=true;
+        if (newTerms.length>1) newTerms[Math.floor(newTerms.length/2)-1] ? null : null;
+      }
+      students=newStudents; terms=newTerms; marks=newMarks;
+      lastImport = {
+        grid: grid, headerRowIdx: hIdx,
+        termColMap: termCols.map(({c,i},ti)=>({termId:newTerms[ti].id,colIdx:i})),
+        studentRowMap,
+        nameColIdx: nameCol, rollColIdx: rollCol,
+        name: importState.fileName
+      };
+      renderTable(); updateChart(); closeImport();
+      document.getElementById('downloadHint').textContent = 'Download will reproduce your original sheet layout + graphs.';
+      alert(`Imported ${students.length} students and ${terms.length} terms. Use the 🏳/🚩 buttons in the table to choose which assessments get a Progress column.`);
+    }
+
+    /* ================= DEMO ================= */
+    window.onload = ()=>{
+      onGradeChange();
+      const s1={id:uid('s'),name:"Alice Sharma",rollNo:"01"};
+      const s2={id:uid('s'),name:"Bob Patel",rollNo:"02"};
+      const s3={id:uid('s'),name:"Charlie Gupta",rollNo:"03"};
+      const s4={id:uid('s'),name:"Diana Khan",rollNo:"04"};
+      students=[s1,s2,s3,s4];
+      const t1={id:uid('t'),name:"PT-1",maxMarks:5,guessed:false,isCheckpoint:false};
+      const t2={id:uid('t'),name:"Term-1",maxMarks:5,guessed:false,isCheckpoint:true};
+      const t3={id:uid('t'),name:"PT-2",maxMarks:5,guessed:false,isCheckpoint:false};
+      const t4={id:uid('t'),name:"Term-2",maxMarks:5,guessed:false,isCheckpoint:true};
+      terms=[t1,t2,t3,t4];
+      marks={}; [s1,s2,s3,s4].forEach(s=>marks[s.id]={});
+      marks[s1.id][t1.id]=4.2; marks[s1.id][t2.id]=4.8; marks[s1.id][t3.id]=4.5; marks[s1.id][t4.id]=4.9;
+      marks[s2.id][t1.id]=3.5; marks[s2.id][t2.id]=4.0; marks[s2.id][t3.id]=3.8; marks[s2.id][t4.id]=4.2;
+      marks[s3.id][t1.id]=4.8; marks[s3.id][t2.id]=4.6; marks[s3.id][t3.id]=4.7; marks[s3.id][t4.id]=4.9;
+      marks[s4.id][t1.id]=3.9; marks[s4.id][t2.id]=4.4; marks[s4.id][t3.id]=4.6; marks[s4.id][t4.id]=4.8;
+      renderTable(); updateChart();
+    };
+  </script>
+</body>
+</html>
