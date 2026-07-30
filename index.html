@@ -482,6 +482,23 @@
               g[rIdx][colIdx] = (m==null?'':m);
             });
           });
+          // Add Progress column after the last assessment column
+          const progressCol = g[hIdx].length;
+
+          g[hIdx][progressCol] = "Progress";
+
+          students.forEach(s => {
+              const rowIndex = lastImport.studentRowMap[s.id];
+              if (rowIndex == null) return;
+
+              const checkpoints = terms.filter(t => t.isCheckpoint);
+              const checkpoint = checkpoints[checkpoints.length - 1];
+
+              g[rowIndex][progressCol] =
+                  checkpoint
+                      ? progressAtCheckpoint(s.id, checkpoint.id).label
+                      : "";
+          });
 
           // Students added manually AFTER importing don't have an original row — append them.
           if (!isTranspose) {
@@ -550,22 +567,50 @@
       }
     }
     async function addChartImages(wb, ws, startRow){
-      const barURL = await renderChartImageURL('bar');
-      const lineURL = await renderChartImageURL('line');
-      const strip = u => u ? u.replace(/^data:image\/\w+;base64,/, '') : null;
+
+      const charts = [];
+
+      if(currentType === "bar"){
+          charts.push("bar");
+      }
+      else if(currentType === "line"){
+          charts.push("line");
+      }
+      else if(currentType === "both"){
+          charts.push("bar","line");
+      }
+
       let r = startRow;
-      if (barURL){
-        ws.getCell(r,1).value='Bar Chart'; ws.getCell(r,1).font={bold:true,size:14};
-        const id = wb.addImage({ base64: strip(barURL), extension:'png' });
-        ws.addImage(id, { tl:{col:0,row:r+0.5}, ext:{width:760,height:380} });
-        r += 21;
+
+      for(const type of charts){
+
+          const url = await renderChartImageURL(type);
+
+          if(!url) continue;
+
+          ws.getCell(r,1).value =
+              type === "bar"
+                  ? "Bar Chart"
+                  : "Line Chart";
+
+          ws.getCell(r,1).font = {
+              bold:true,
+              size:14
+          };
+
+          const id = wb.addImage({
+              base64:url.replace(/^data:image\/\w+;base64,/,''),
+              extension:'png'
+          });
+
+          ws.addImage(id,{
+              tl:{col:0,row:r+0.5},
+              ext:{width:760,height:380}
+          });
+
+          r += 21;
       }
-      if (lineURL){
-        ws.getCell(r,1).value='Line Chart'; ws.getCell(r,1).font={bold:true,size:14};
-        const id = wb.addImage({ base64: strip(lineURL), extension:'png' });
-        ws.addImage(id, { tl:{col:0,row:r+0.5}, ext:{width:760,height:380} });
-      }
-    }
+  }
 
     function clearAll(){
       if (confirm("Clear all students, terms, and marks?")){
